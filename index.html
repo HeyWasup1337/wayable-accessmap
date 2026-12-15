@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#4F46E5" />
+  <title>Wayable — карта доступности</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='2' y='2' width='36' height='36' rx='11' fill='%237C3AED'/%3E%3Cpath d='M12 27c0-5 4-6 8-6s8-1 8-6' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='27' r='3' fill='%2310B981'/%3E%3Ccircle cx='28' cy='13' r='3' fill='%23fff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <a class="skip" href="#panel" data-i18n="places">Места рядом</a>
+
+  <div id="map" class="map" role="application" aria-label="Map"></div>
+
+  <!-- Верхняя панель -->
+  <header class="topbar">
+    <div class="brand" aria-label="Wayable">
+      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+        <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F46E5"/><stop offset=".55" stop-color="#7C3AED"/><stop offset="1" stop-color="#C026D3"/></linearGradient></defs>
+        <rect x="2" y="2" width="36" height="36" rx="11" fill="url(#lg)"/>
+        <path d="M12 27c0-5 4-6 8-6s8-1 8-6" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <circle cx="12" cy="27" r="3" fill="#10B981" stroke="#fff" stroke-width="2"/>
+        <circle cx="28" cy="13" r="3" fill="#fff"/>
+      </svg>
+      <div class="brand-text">
+        <b data-i18n="appName">Wayable</b>
+        <span data-i18n="tagline">Карта доступности</span>
+      </div>
+    </div>
+
+    <label class="searchbar">
+      <span class="searchbar-ic" data-icon="search"></span>
+      <input id="search" type="search" autocomplete="off" data-i18n-placeholder="search" data-i18n-aria="search" />
+    </label>
+
+    <div class="top-actions">
+      <button id="btnLocate" class="icon-btn" data-icon="locate" data-i18n-aria="locate"></button>
+      <button id="btnSettings" class="icon-btn" data-icon="settings" data-i18n-aria="settings"></button>
+    </div>
+  </header>
+
+  <nav id="filters" class="chips" aria-label="Filters"></nav>
+
+  <!-- Боковая панель / шторка на мобильном -->
+  <aside id="panel" class="panel" tabindex="-1">
+    <button class="sheet-handle" id="sheetHandle" aria-label="Toggle"><span></span></button>
+
+    <!-- Список -->
+    <section id="viewList" class="view">
+      <div id="geoBox" hidden>
+        <div class="list-head" style="margin-top:0"><h2 data-i18n="geoResults"></h2></div>
+        <ul id="geoList" class="geo-list"></ul>
+        <div style="height:12px"></div>
+      </div>
+      <div class="score-card">
+        <div class="ring" id="ring">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="50" class="ring-bg"/>
+            <circle cx="60" cy="60" r="50" class="ring-fg" id="ringFg"/>
+          </svg>
+          <b id="ringVal">—</b>
+        </div>
+        <div class="score-text">
+          <h2 data-i18n="index">Индекс доступности</h2>
+          <p data-i18n="indexHint"></p>
+          <div class="score-stats" id="stats"></div>
+        </div>
+      </div>
+
+      <div class="nearest">
+        <span class="nearest-label"><span data-icon="near"></span><span data-i18n="nearest"></span></span>
+        <div class="nearest-btns" id="nearestBtns"></div>
+      </div>
+
+      <div class="list-head">
+        <h2 data-i18n="places">Места рядом</h2>
+        <select id="sort" class="select-sm">
+          <option value="new" data-i18n="sortNew"></option>
+          <option value="best" data-i18n="sortBest"></option>
+          <option value="worst" data-i18n="sortWorst"></option>
+        </select>
+      </div>
+      <ul id="placeList" class="place-list"></ul>
+    </section>
+
+    <!-- Карточка места -->
+    <section id="viewDetail" class="view" hidden></section>
+
+    <!-- Маршрут без барьеров -->
+    <section id="viewRoute" class="view" hidden></section>
+
+    <!-- Форма -->
+    <section id="viewForm" class="view" hidden>
+      <div class="view-head">
+        <button type="button" class="icon-btn flat" data-icon="back" id="formBack" data-i18n-aria="back"></button>
+        <h2 id="formTitle"></h2>
+      </div>
+      <form id="placeForm" novalidate>
+        <fieldset class="field">
+          <legend data-i18n="type"></legend>
+          <div class="type-grid" id="typeGrid"></div>
+        </fieldset>
+
+        <label class="field">
+          <span data-i18n="name"></span>
+          <input name="name" class="input" maxlength="80" data-i18n-placeholder="namePh" />
+          <small class="err" id="nameErr" hidden data-i18n="nameRequired"></small>
+        </label>
+
+        <fieldset class="field">
+          <legend data-i18n="rating"></legend>
+          <div class="rate" id="rateInput" role="radiogroup"></div>
+          <div class="rate-label" id="rateLabel"></div>
+        </fieldset>
+
+        <label class="field">
+          <span data-i18n="description"></span>
+          <textarea name="description" class="input" rows="3" maxlength="500" data-i18n-placeholder="descPh"></textarea>
+        </label>
+
+        <div class="field">
+          <span class="field-label" data-i18n="photo"></span>
+          <label class="dropzone" id="dropzone">
+            <input name="photo" type="file" accept="image/*" hidden />
+            <span class="dz-empty"><span data-icon="camera"></span><span data-i18n="photoHint"></span></span>
+            <img id="photoPreview" alt="" hidden />
+          </label>
+          <button type="button" class="link-btn" id="photoRemove" hidden data-i18n="photoRemove"></button>
+        </div>
+
+        <p class="coords" id="coordsText"></p>
+
+        <div class="form-actions">
+          <button type="button" class="btn ghost" id="formCancel" data-i18n="cancel"></button>
+          <button type="submit" class="btn primary" data-i18n="save"></button>
+        </div>
+      </form>
+    </section>
+  </aside>
+
+  <!-- Кнопка добавления -->
+  <button id="btnAdd" class="fab"><span data-icon="plus"></span><span data-i18n="addPlace">Отметить место</span></button>
+
+  <!-- Режим выбора точки -->
+  <div id="picker" class="picker" hidden>
+    <div class="crosshair" aria-hidden="true"><span></span></div>
+    <div class="picker-bar">
+      <b data-i18n="pickTitle"></b>
+      <div class="row">
+        <button class="btn ghost" id="pickCancel" data-i18n="cancel"></button>
+        <button class="btn primary" id="pickDone" data-i18n="pickDone"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Настройки -->
+  <dialog id="settingsDialog" class="dialog">
+    <div class="view-head">
+      <h2 data-i18n="settings"></h2>
+      <button class="icon-btn flat" data-icon="close" id="settingsClose" data-i18n-aria="close"></button>
+    </div>
+
+    <button class="btn ghost tour-btn" id="btnTour"><span data-icon="route"></span><span data-i18n="tour"></span></button>
+    <div class="setting">
+      <span data-i18n="theme"></span>
+      <div class="segmented" id="themeSeg">
+        <button data-val="light" data-i18n="themeLight"></button>
+        <button data-val="dark" data-i18n="themeDark"></button>
+        <button data-val="contrast" data-i18n="themeContrast"></button>
+      </div>
+    </div>
+    <div class="setting">
+      <span data-i18n="textSize"></span>
+      <div class="segmented" id="sizeSeg">
+        <button data-val="normal" data-i18n="textNormal"></button>
+        <button data-val="large" data-i18n="textLarge"></button>
+      </div>
+    </div>
+    <div class="setting">
+      <span data-i18n="language"></span>
+      <div class="segmented" id="langSeg">
+        <button data-val="ru">Русский</button>
+        <button data-val="uz">O‘zbekcha</button>
+        <button data-val="en">English</button>
+      </div>
+    </div>
+    <div class="setting" id="cloudSetting">
+      <span><span data-i18n="cloud"></span> <em class="cloud-status" id="cloudStatus"></em></span>
+      <div id="cloudForm">
+        <small class="muted" data-i18n="cloudHelp"></small>
+        <input id="cloudUrl" class="input" placeholder="https://xxxx.supabase.co" autocomplete="off" spellcheck="false" />
+        <input id="cloudKey" class="input" data-i18n-placeholder="cloudKey" autocomplete="off" spellcheck="false" />
+        <button class="btn primary" id="cloudConnect" data-i18n="connect"></button>
+      </div>
+      <div id="cloudOn" class="row" hidden>
+        <button class="btn ghost" id="cloudUpload" data-i18n="uploadLocal"></button>
+        <button class="btn ghost danger-text" id="cloudDisconnect" data-i18n="disconnect"></button>
+      </div>
+    </div>
+    <div class="setting">
+      <span data-i18n="data"></span>
+      <div class="row">
+        <button class="btn ghost" id="btnSeed" data-i18n="seedDemo"></button>
+        <button class="btn ghost" id="btnExport" data-i18n="export"></button>
+        <label class="btn ghost"><span data-i18n="import"></span><input id="fileImport" type="file" accept="application/json" hidden /></label>
+      </div>
+      <small id="storageInfo" class="muted"></small>
+    </div>
+  </dialog>
+
+  <!-- Приветствие -->
+  <dialog id="welcomeDialog" class="dialog welcome">
+    <div class="welcome-art" aria-hidden="true"></div>
+    <h2 data-i18n="welcomeTitle"></h2>
+    <p data-i18n="welcomeText"></p>
+    <ul class="welcome-list">
+      <li><span class="wl-ic" style="--c:var(--mint)" data-icon="route"></span><span data-i18n="welcome1"></span></li>
+      <li><span class="wl-ic" style="--c:var(--indigo)" data-icon="plus"></span><span data-i18n="welcome2"></span></li>
+      <li><span class="wl-ic" style="--c:var(--rose)" data-icon="problem"></span><span data-i18n="welcome3"></span></li>
+    </ul>
+    <div class="row spread">
+      <div class="segmented small" id="welcomeLang">
+        <button data-val="ru">RU</button>
+        <button data-val="uz">UZ</button>
+        <button data-val="en">EN</button>
+      </div>
+      <div class="row"><button class="btn ghost" id="welcomeTour" data-i18n="tour"></button>
+      <button class="btn primary" id="welcomeStart" data-i18n="start" autofocus></button></div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="config.js"></script>
+  <script src="i18n.js"></script>
+  <script src="storage.js"></script>
+  <script src="route.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
