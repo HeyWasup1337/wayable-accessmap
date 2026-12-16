@@ -4,15 +4,95 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#4F46E5" />
-  <title>Wayable — карта доступности</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='2' y='2' width='36' height='36' rx='11' fill='%237C3AED'/%3E%3Cpath d='M12 27c0-5 4-6 8-6s8-1 8-6' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='27' r='3' fill='%2310B981'/%3E%3Ccircle cx='28' cy='13' r='3' fill='%23fff'/%3E%3C/svg%3E" />
+  <title>Wayable — карта доступности для людей с инвалидностью | Пандусы, лифты, туалеты</title>
+  <meta name="description" content="Wayable — бесплатная карта доступности: пандусы, лифты, доступные туалеты и парковки для людей на инвалидной коляске. Маршрут без барьеров и лестниц, индекс доступности района, проверка мест сообществом. Ташкент и любой город мира." />
+  <meta name="keywords" content="карта доступности, доступная среда, инвалидная коляска, пандусы, лифты, доступный туалет, маршрут без барьеров, Ташкент, qulaylik xaritasi, accessibility map, wheelchair map" />
+  <meta name="author" content="Wayable" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta name="application-name" content="Wayable" />
+  <meta name="apple-mobile-web-app-title" content="Wayable" />
+  <link rel="canonical" href="https://heywasup1337.github.io/wayable-accessmap/" />
+
+  <!-- Open Graph / соцсети -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Wayable" />
+  <meta property="og:title" content="Wayable — карта доступности для людей с инвалидностью" />
+  <meta property="og:description" content="Пандусы, лифты, доступные туалеты и барьеры на одной карте. Маршрут для инвалидной коляски без лестниц и индекс доступности района." />
+  <meta property="og:url" content="https://heywasup1337.github.io/wayable-accessmap/" />
+  <meta property="og:image" content="https://heywasup1337.github.io/wayable-accessmap/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Карта Wayable с отмеченными доступными местами Ташкента" />
+  <meta property="og:locale" content="ru_RU" />
+  <meta property="og:locale:alternate" content="uz_UZ" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Wayable — карта доступности для людей с инвалидностью" />
+  <meta name="twitter:description" content="Пандусы, лифты, доступные туалеты и маршрут без барьеров для инвалидной коляски." />
+  <meta name="twitter:image" content="https://heywasup1337.github.io/wayable-accessmap/og-image.png" />
+
+  <!-- Иконки -->
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="site.webmanifest" />
+
+  <!-- Структурированные данные для Google -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://heywasup1337.github.io/wayable-accessmap/#website",
+        "url": "https://heywasup1337.github.io/wayable-accessmap/",
+        "name": "Wayable",
+        "alternateName": ["Wayable — карта доступности", "Wayable accessibility map", "Wayable qulaylik xaritasi"],
+        "inLanguage": ["ru", "uz", "en"]
+      },
+      {
+        "@type": "WebApplication",
+        "@id": "https://heywasup1337.github.io/wayable-accessmap/#app",
+        "name": "Wayable",
+        "url": "https://heywasup1337.github.io/wayable-accessmap/",
+        "description": "Краудсорсинговая карта доступности: пандусы, лифты, доступные туалеты и парковки, маршрут для инвалидной коляски в обход барьеров, индекс доступности района и проверка мест сообществом.",
+        "applicationCategory": "TravelApplication",
+        "operatingSystem": "Any (web browser)",
+        "browserRequirements": "Requires JavaScript",
+        "inLanguage": ["ru", "uz", "en"],
+        "isAccessibleForFree": true,
+        "image": "https://heywasup1337.github.io/wayable-accessmap/og-image.png",
+        "screenshot": "https://heywasup1337.github.io/wayable-accessmap/screens/desktop.png",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "featureList": [
+          "Карта пандусов, лифтов, доступных туалетов и парковок",
+          "Маршрут для инвалидной коляски без лестниц и барьеров",
+          "Индекс доступности видимой области карты",
+          "Проверка мест сообществом",
+          "Контрастная тема и крупный текст",
+          "Русский, узбекский и английский языки"
+        ],
+        "accessibilityFeature": ["highContrastDisplay", "largePrint", "structuralNavigation", "readingOrder"],
+        "accessibilityControl": ["fullKeyboardControl", "fullMouseControl", "fullTouchControl"],
+        "accessibilityHazard": "none"
+      }
+    ]
+  }
+  </script>
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <a class="skip" href="#panel" data-i18n="places">Места рядом</a>
 
-  <div id="map" class="map" role="application" aria-label="Map"></div>
+  <section class="seo-intro">
+    <h1>Wayable — карта доступности для людей с инвалидностью</h1>
+    <p>Wayable — бесплатная карта, на которой люди отмечают доступные места: пандусы, лифты, доступные туалеты и парковки, а также барьеры, где пройти на инвалидной коляске нельзя. Приложение строит маршрут без лестниц и барьеров, считает индекс доступности района и позволяет сообществу подтверждать, что информация актуальна. Работает в Ташкенте и в любом городе мира, на русском, узбекском и английском языках.</p>
+    <p lang="uz">Wayable — nogironligi bor odamlar uchun qulaylik xaritasi: pandus, lift, qulay hojatxona va to‘siqsiz yo‘nalish.</p>
+    <p lang="en">Wayable is a free crowdsourced accessibility map: wheelchair ramps, lifts, accessible toilets and parking, barrier-free routing and an area accessibility score.</p>
+  </section>
+
+  <div id="map" class="map" role="application" aria-label="Карта доступности"></div>
 
   <!-- Верхняя панель -->
   <header class="topbar">
@@ -125,7 +205,7 @@
           <label class="dropzone" id="dropzone">
             <input name="photo" type="file" accept="image/*" hidden />
             <span class="dz-empty"><span data-icon="camera"></span><span data-i18n="photoHint"></span></span>
-            <img id="photoPreview" alt="" hidden />
+            <img id="photoPreview" alt="Предпросмотр фото места" hidden />
           </label>
           <button type="button" class="link-btn" id="photoRemove" hidden data-i18n="photoRemove"></button>
         </div>
@@ -232,6 +312,10 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <noscript>
+    <p class="noscript">Для работы карты Wayable включите JavaScript в браузере. Wayable — карта доступности: пандусы, лифты, доступные туалеты, парковки и маршрут без барьеров.</p>
+  </noscript>
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="config.js"></script>

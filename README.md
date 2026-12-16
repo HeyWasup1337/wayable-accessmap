@@ -77,6 +77,19 @@ Publishable key публичный, его можно хранить в коде
 ## Бесплатный хостинг
 Папку можно выложить как есть на GitHub Pages, Netlify или Vercel (drag-and-drop папки на netlify.com/drop).
 
+## SEO и появление в Google
+Сайт подготовлен под адрес GitHub Pages **https://heywasup1337.github.io/wayable-accessmap/**:
+- `index.html`: заголовок и описание для поиска, canonical, Open Graph и Twitter-карточка (`og-image.png`), JSON-LD (`WebSite` + `WebApplication`), иконки и `site.webmanifest`, скрытый для глаз, но доступный поисковикам и экранным дикторам блок с `<h1>` и описанием на трёх языках
+- `robots.txt` и `sitemap.xml` в корне
+- при смене языка `app.js` меняет `<title>` и `meta description`
+
+Чтобы сайт попал в Google:
+1. В репозитории: **Settings → Pages → Source: Deploy from a branch → main / (root) → Save**. Через пару минут сайт откроется по адресу выше.
+2. Откройте [Google Search Console](https://search.google.com/search-console), добавьте ресурс «Префикс URL» с этим адресом и подтвердите владение (способ «HTML-тег»: вставьте выданный `<meta name="google-site-verification" …>` в `<head>` файла `index.html`).
+3. В разделе **Файлы Sitemap** отправьте `sitemap.xml`, затем в **Проверке URL** нажмите «Запросить индексирование».
+
+Если сайт будет на другом домене, замените `https://heywasup1337.github.io/wayable-accessmap/` на новый адрес в `index.html`, `robots.txt` и `sitemap.xml`.
+
 ## Структура
 ```
 index.html      разметка

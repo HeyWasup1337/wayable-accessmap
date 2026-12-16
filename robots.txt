@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /supabase/
+
+Sitemap: https://heywasup1337.github.io/wayable-accessmap/sitemap.xml
