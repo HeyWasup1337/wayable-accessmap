@@ -4,12 +4,13 @@
   const cfg = window.APP_CONFIG;
   const TYPES = window.PLACE_TYPES;
   const icon = window.icon;
+  const { sign, post, slabs, slope, stateOf } = window.Signs;
   const LS = (k, v) => (v === undefined ? localStorage.getItem("accessmap." + k) : localStorage.setItem("accessmap." + k, v));
 
   // ---------- Состояние ----------
   const S = {
     lang: LS("lang") || "ru",
-    theme: LS("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
+    theme: LS("theme") || (matchMedia("(prefers-contrast: more)").matches ? "contrast" : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
     size: LS("size") || "normal",
     places: [],
     active: new Set(Object.keys(TYPES)),
@@ -27,7 +28,13 @@
   const tType = k => window.I18N[S.lang].types[k];
   const tTypeLong = k => window.I18N[S.lang].typesLong[k];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const stars = n => "★".repeat(n) + "☆".repeat(5 - n);
+  const word = p => t("ratingLabels")[p.rating];
+  // Перерисовка группы кнопок без потери фокуса клавиатуры
+  function keepFocus(box, draw) {
+    const i = [...box.querySelectorAll("button")].indexOf(document.activeElement);
+    draw();
+    if (i >= 0) box.querySelectorAll("button")[i]?.focus({ preventScroll: true });
+  }
   const isMobile = () => matchMedia("(max-width: 760px)").matches;
   const byId = id => S.places.find(p => p.id === id);
 
@@ -52,7 +59,8 @@
   const map = L.map("map", { zoomControl: false, worldCopyJump: true }).setView([startView.lat, startView.lng], startView.zoom);
   map.on("moveend", () => { const c = map.getCenter(); LS("view", JSON.stringify({ lat: c.lat, lng: c.lng, zoom: map.getZoom() })); });
   L.control.zoom({ position: "bottomright" }).addTo(map);
-  // Подложка карты (бесплатно, без ключей). Если сервер плиток не отвечает, автоматически
+  // Основная подложка — собственный векторный стиль (mapstyle.js). Если WebGL или сервер
+  // векторных тайлов недоступны, включается растровая подложка ниже (бесплатно, без ключей). Если сервер плиток не отвечает, автоматически
   // переключаемся на следующий. Через localhost (start.bat) первым идёт OpenStreetMap,
   // при открытии файлом (file://) OSM блокирует запросы, поэтому первым идёт Esri.
   const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
@@ -84,12 +92,42 @@
     // Светлую карту в тёмной теме затемняем фильтром
     document.documentElement.classList.toggle("tiles-invert", S.theme === "dark" && !pr.dark);
   }
+  let vector = null, vectorOff = !window.MapStyle.supported(), vectorReady = false;
   function applyTiles() {
+    if (!vectorOff) return applyVector();
     const key = S.theme === "dark" ? "dark" : "light";
     if (key === chainKey && tiles) { document.documentElement.classList.toggle("tiles-invert", S.theme === "dark" && !PROVIDERS[CHAINS[key][chainPos]].dark); return; }
     chainKey = key; chainPos = 0;
     useProvider();
   }
+  function applyVector() {
+    const style = window.MapStyle.build(S.theme, S.lang);
+    if (vector) { vector.getMaplibreMap()?.setStyle(style, { diff: false }); return; }
+    vector = L.maplibreGL({ style });
+    const built = S.theme + S.lang;
+    // Подписи улиц рисуются шрифтом сайта, поэтому сначала ждём его загрузки
+    const fonts = Promise.all(["400", "500"].map(w => document.fonts.load(w + " 24px Overpass", "AaАаĀā")));
+    Promise.race([fonts, new Promise(ok => setTimeout(ok, 2500))]).catch(() => {}).then(() => {
+      try {
+        vector.addTo(map);
+        const gl = vector.getMaplibreMap();
+        if (built !== S.theme + S.lang) gl.setStyle(window.MapStyle.build(S.theme, S.lang));
+        gl.on("sourcedata", e => { if (e.sourceId === "omt" && e.tile) vectorReady = true; });
+        gl.on("error", () => { if (!vectorReady) toRaster(); });
+        setTimeout(() => { if (!vectorReady) toRaster(); }, 12000);
+      } catch { toRaster(); }
+    });
+  }
+  function toRaster() {
+    if (vectorOff) return;
+    vectorOff = true;
+    // Не удаляем карту изнутри её же события
+    setTimeout(() => { try { vector.remove(); } catch { /* уже удалена */ } applyTiles(); }, 0);
+  }
+
+  const markScale = () => map.getContainer().classList.toggle("far", map.getZoom() < 15);
+  map.on("zoomend", markScale);
+  markScale();
 
   const markerLayer = L.layerGroup().addTo(map);
   const markers = new Map();
@@ -97,11 +135,10 @@
   let meMarker = null;
 
   function pinIcon(p, selected) {
-    const ty = TYPES[p.type];
     return L.divIcon({
       className: "pin-wrap" + (selected ? " selected" : ""),
-      html: `<div class="pin${p.type !== "problem" && p.rating <= 2 ? " low" : ""}" style="--c:${ty.color}">${icon(p.type, 20)}</div>`,
-      iconSize: [40, 40], iconAnchor: [20, 44]
+      html: post(p.type, stateOf(p)),
+      iconSize: [44, 62], iconAnchor: [22, 57]
     });
   }
 
@@ -115,8 +152,8 @@
     markerLayer.clearLayers();
     markers.clear();
     S.places.filter(matches).forEach(p => {
-      const m = L.marker([p.lat, p.lng], { icon: pinIcon(p, p.id === S.selectedId), keyboard: true, title: p.name, riseOnHover: true })
-        .bindTooltip(esc(p.name), { direction: "top", offset: [0, -44], className: "pin-tip" })
+      const m = L.marker([p.lat, p.lng], { icon: pinIcon(p, p.id === S.selectedId), keyboard: true, title: `${p.name}. ${tType(p.type)}, ${word(p)}`, riseOnHover: true })
+        .bindTooltip(esc(p.name), { direction: "top", offset: [0, -58], className: "pin-tip" })
         .on("click", () => select(p.id, false));
       markerLayer.addLayer(m);
       markers.set(p.id, m);
@@ -133,14 +170,13 @@
   // ---------- Фильтры ----------
   function renderChips() {
     const box = $("#filters");
-    box.innerHTML = "";
-    Object.entries(TYPES).forEach(([key, ty]) => {
+    keepFocus(box, () => { box.innerHTML = "";
+    Object.keys(TYPES).forEach(key => {
       const n = S.places.filter(p => p.type === key).length;
       const b = document.createElement("button");
       b.className = "chip";
-      b.style.setProperty("--c", ty.color);
       b.setAttribute("aria-pressed", S.active.has(key));
-      b.innerHTML = `<span class="chip-ic">${icon(key, 16)}</span>${esc(tType(key))}<span class="chip-n">${n}</span>`;
+      b.innerHTML = `${sign(key, 30)}<span>${esc(tType(key))}</span><span class="chip-n">${n}</span>`;
       b.addEventListener("click", () => {
         // Клик по единственному активному — включить все; иначе переключить
         if (S.active.has(key)) S.active.delete(key); else S.active.add(key);
@@ -148,7 +184,7 @@
         renderChips(); renderMarkers(); renderList();
       });
       box.appendChild(b);
-    });
+    }); });
   }
 
   // ---------- Список и индекс ----------
@@ -169,8 +205,7 @@
     // Индекс доступности: барьер = 0, остальные = оценка/5
     const score = items.length ? Math.round(items.reduce((s, p) => s + (p.type === "problem" ? 0 : p.rating / 5), 0) / items.length * 100) : null;
     $("#ringVal").textContent = score ?? "—";
-    $("#ringFg").style.strokeDashoffset = 314.16 * (1 - (score ?? 0) / 100);
-    $("#ringFg").style.opacity = score ? 1 : 0;
+    slope($("#slope"), score ?? 0);
     const problems = items.filter(p => p.type === "problem").length;
     const avg = items.length ? (items.reduce((s, p) => s + Number(p.rating), 0) / items.length).toFixed(1) : "—";
     $("#stats").innerHTML = `<div><b>${items.length}</b>${t("total")}</div><div><b>${problems}</b>${t("problems")}</div><div><b>${avg}</b>${t("avg")}</div>`;
@@ -182,14 +217,14 @@
       return;
     }
     items.forEach(p => {
-      const ty = TYPES[p.type];
       const li = document.createElement("li");
-      li.innerHTML = `<button class="place-item" style="--c:${ty.color}">
-          <span class="place-thumb">${p.photo ? `<img src="${esc(p.photo)}" alt="">` : icon(p.type, 26)}</span>
+      const trust = isOutdated(p) ? `<span class="trust warn">${t("outdatedWarn")}</span>`
+        : p.confirms ? `<span class="trust" title="${t("verified")}: ${p.confirms}">${icon("check", 15)}${p.confirms}</span>` : "";
+      li.innerHTML = `<button class="place-item">
+          <span class="place-thumb">${p.photo ? `<img src="${esc(p.photo)}" alt="">` : sign(p.type, 44, stateOf(p))}</span>
           <span class="place-main"><b>${esc(p.name)}</b>
-            <span class="place-meta"><span class="badge">${esc(tType(p.type))}</span><span class="stars">${stars(p.rating)}</span>${
-              isOutdated(p) ? `<span class="trust warn" title="${t("outdatedWarn")}">!</span>` : p.confirms ? `<span class="trust" title="${t("verified")}">${icon("check", 12)}${p.confirms}</span>` : ""
-            }${S.me ? `<span class="distance">${fmtDist(dist(S.me, p))}</span>` : ""}</span>
+            <span class="place-meta"><span class="place-word ${stateOf(p)}">${esc(tType(p.type))}, ${esc(word(p).toLowerCase())}</span>${trust}${
+              S.me ? `<span class="distance">${fmtDist(dist(S.me, p))}</span>` : ""}</span>
           </span>
         </button>`;
       li.firstElementChild.addEventListener("click", () => select(p.id, true));
@@ -227,37 +262,39 @@
   }
 
   function renderDetail(p) {
-    const ty = TYPES[p.type];
+    const state = stateOf(p);
     const box = $("#viewDetail");
     const apple = `https://maps.apple.com/?daddr=${p.lat},${p.lng}&dirflg=w`;
     const google = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=walking`;
     const osm = `https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=%3B${p.lat}%2C${p.lng}`;
     box.innerHTML = `
-      <div class="detail" style="--c:${ty.color}">
-        <div class="detail-hero">
-          ${p.photo ? `<img src="${esc(p.photo)}" alt="${esc(p.name)}">` : `<span class="hero-ic">${icon(p.type, 48)}</span>`}
+      <div class="detail">
+        ${p.photo ? `<img class="detail-photo" src="${esc(p.photo)}" alt="${esc(p.name)}">` : ""}
+        <div class="detail-hero ${state}">
           <button class="icon-btn" id="dBack" aria-label="${t("back")}">${icon("back")}</button>
-        </div>
-        <span class="badge">${esc(tTypeLong(p.type))}</span>
-        <h2>${esc(p.name)}</h2>
-        <div class="rating-big"><span class="stars" aria-label="${p.rating}/5">${stars(p.rating)}</span><span>${esc(t("ratingLabels")[p.rating])}</span></div>
-        ${isOutdated(p) ? `<div class="warn-banner">${icon("problem", 18)}${t("outdatedWarn")}</div>` : ""}
-        ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
-        <div class="verify">
-          <b>${t("stillTrue")}</b>
-          <small>${p.confirms ? `${t("verified")}: ${p.confirms} ${t("times")}${p.lastConfirmedAt ? `, ${t("lastCheck")} ${daysAgo(p.lastConfirmedAt)}` : ""}` : t("neverChecked")}${p.outdated ? ` · ${t("noLonger")}: ${p.outdated}` : ""}</small>
-          <div class="row">
-            <button class="btn yes" id="vYes" ${votedSet().has(p.id) ? "disabled" : ""}>${icon("check", 18)}${t("yesTrue")}</button>
-            <button class="btn no" id="vNo" ${votedSet().has(p.id) ? "disabled" : ""}>${icon("x", 18)}${t("noLonger")}</button>
+          <div class="hero-row">${sign(p.type, 104, state)}
+            <div><p class="hero-word">${esc(word(p))}</p>${slabs(p.rating)}<span class="sr">${p.rating}/5</span></div>
           </div>
         </div>
-        <div class="meta">${S.me ? `<span class="distance">${fmtDist(dist(S.me, p))}</span> ${t("fromMe")} · ` : ""}${t("added")}: ${p.createdAt ? new Date(p.createdAt).toLocaleDateString({ ru: "ru-RU", uz: "uz-UZ", en: "en-GB" }[S.lang]) : "—"} · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</div>
+        <h2>${esc(p.name)}</h2>
+        <p class="kind">${esc(tTypeLong(p.type))}</p>
+        ${isOutdated(p) ? `<div class="warn-banner">${icon("problem", 18)}${t("outdatedWarn")}</div>` : ""}
+        ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
         <div class="action-grid">
           <button class="action" id="dRoute">${icon("route")}${t("route")}</button>
           <button class="action" id="dShare">${icon("share")}${t("share")}</button>
           <button class="action" id="dEdit">${icon("edit")}${t("edit")}</button>
           <button class="action danger" id="dDel">${icon("trash")}<span>${t("delete")}</span></button>
         </div>
+        <div class="verify">
+          <b>${t("stillTrue")}</b>
+          <small>${p.confirms ? `${t("verified")}: ${p.confirms} ${t("times")}${p.lastConfirmedAt ? `, ${t("lastCheck")} ${daysAgo(p.lastConfirmedAt)}` : ""}` : t("neverChecked")}${p.outdated ? `. ${t("noLonger")}: ${p.outdated}` : ""}</small>
+          <div class="row">
+            <button class="btn yes" id="vYes" ${votedSet().has(p.id) ? "disabled" : ""}>${icon("check", 18)}${t("yesTrue")}</button>
+            <button class="btn no" id="vNo" ${votedSet().has(p.id) ? "disabled" : ""}>${icon("x", 18)}${t("noLonger")}</button>
+          </div>
+        </div>
+        <div class="meta">${S.me ? `<span class="distance">${fmtDist(dist(S.me, p))}</span> ${t("fromMe")}<br>` : ""}${t("added")}: ${p.createdAt ? new Date(p.createdAt).toLocaleDateString({ ru: "ru-RU", uz: "uz-UZ", en: "en-GB" }[S.lang]) : "—"}<br>${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</div>
       </div>`;
     box.querySelector("#dBack").onclick = deselect;
     box.querySelector("#dRoute").onclick = () => openRoute(p);
@@ -310,36 +347,35 @@
 
   function buildTypeGrid() {
     const g = $("#typeGrid");
-    g.innerHTML = "";
+    keepFocus(g, () => { g.innerHTML = "";
     g.setAttribute("role", "radiogroup");
-    Object.entries(TYPES).forEach(([k, ty]) => {
+    Object.keys(TYPES).forEach(k => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "type-opt";
       b.setAttribute("role", "radio");
       b.setAttribute("aria-checked", S.form.type === k);
-      b.style.setProperty("--c", ty.color);
       b.title = tTypeLong(k);
-      b.innerHTML = `<span class="t-ic">${icon(k, 22)}</span>${esc(tType(k))}`;
+      b.innerHTML = `${sign(k, 40)}<span>${esc(tType(k))}</span>`;
       b.onclick = () => { S.form.type = k; buildTypeGrid(); updateFormMarker(); };
       g.appendChild(b);
-    });
+    }); });
   }
 
   function buildRate() {
     const r = $("#rateInput");
-    r.innerHTML = "";
+    keepFocus(r, () => { r.innerHTML = "";
     for (let i = 1; i <= 5; i++) {
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = "★";
+      b.textContent = i;
       b.setAttribute("role", "radio");
       b.setAttribute("aria-checked", S.form.rating === i);
       b.setAttribute("aria-label", `${i}/5 — ${t("ratingLabels")[i]}`);
       b.className = i <= S.form.rating ? "on" : "";
-      b.onclick = () => { S.form.rating = i; buildRate(); };
+      b.onclick = () => { S.form.rating = i; buildRate(); updateFormMarker(); };
       r.appendChild(b);
-    }
+    } });
     $("#rateLabel").textContent = t("ratingLabels")[S.form.rating];
   }
 
@@ -354,14 +390,14 @@
 
   function updateCoords() {
     const ll = S.form.latlng;
-    $("#coordsText").textContent = `📍 ${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}`;
+    $("#coordsText").textContent = `${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}`;
   }
 
   function updateFormMarker() {
     if (!S.form.latlng) return;
-    const fake = { type: S.form.type, rating: 5 };
+    const fake = { type: S.form.type, rating: S.form.rating };
     if (!formMarker) {
-      formMarker = L.marker(S.form.latlng, { icon: pinIcon(fake, true), draggable: true, zIndexOffset: 2000 }).addTo(map);
+      formMarker = L.marker(S.form.latlng, { icon: pinIcon(fake, true), draggable: true, title: t("newPlace"), zIndexOffset: 2000 }).addTo(map);
       formMarker.on("dragend", () => { S.form.latlng = formMarker.getLatLng(); updateCoords(); });
     } else {
       formMarker.setLatLng(S.form.latlng).setIcon(pinIcon(fake, true));
@@ -478,7 +514,7 @@
   $("#pickCancel").onclick = stopPicking;
   $("#pickDone").onclick = () => {
     const sz = map.getSize();
-    const c = map.containerPointToLatLng([sz.x / 2 + (isMobile() ? 0 : 190), sz.y / 2]);
+    const c = map.containerPointToLatLng([sz.x / 2, sz.y / 2]);
     stopPicking();
     if (pickMode === "origin") { setOrigin(c, "onMap"); return; }
     openForm(null, c);
@@ -543,20 +579,24 @@
   }
 
   function drawRoute(r) {
-    (r.alternatives || []).forEach(line => L.polyline(line, { color: "#94A3B8", weight: 5, opacity: .7, dashArray: "6 8", interactive: false }).addTo(routeLayer));
-    L.polyline(r.line, { color: "#fff", weight: 11, opacity: .95, interactive: false }).addTo(routeLayer);
-    L.polyline(r.line, { color: r.hazards.length ? "#F59E0B" : "#7C3AED", weight: 6, opacity: 1, interactive: false }).addTo(routeLayer);
-    r.hazards.forEach(h => L.circleMarker([h.lat, h.lng], { radius: 18, color: "#EF4444", weight: 3, fillOpacity: .15, interactive: false }).addTo(routeLayer));
+    (r.alternatives || []).forEach(line => L.polyline(line, { color: "#7C8794", weight: 5, opacity: .7, dashArray: "6 8", interactive: false }).addTo(routeLayer));
+    // Маршрут выглядит как направляющая тактильная плитка: синяя полоса с белыми рёбрами
+    const css = getComputedStyle(document.documentElement);
+    const col = v => css.getPropertyValue(v).trim();
+    L.polyline(r.line, { color: col("--route-edge"), weight: 16, interactive: false }).addTo(routeLayer);
+    L.polyline(r.line, { color: col("--route"), weight: 11, interactive: false }).addTo(routeLayer);
+    L.polyline(r.line, { color: col("--route-rib"), weight: 3, dashArray: "11 9", lineCap: "butt", interactive: false }).addTo(routeLayer);
+    r.hazards.forEach(h => L.circleMarker([h.lat, h.lng], { radius: 24, color: col("--stop"), weight: 4, fillOpacity: .15, interactive: false }).addTo(routeLayer));
     const b = L.latLngBounds(r.line);
     map.flyToBounds(b, {
       duration: .7,
-      paddingTopLeft: isMobile() ? [30, 140] : [420, 150],
-      paddingBottomRight: isMobile() ? [30, innerHeight * 0.58] : [60, 60]
+      paddingTopLeft: isMobile() ? [30, 150] : [70, 150],
+      paddingBottomRight: isMobile() ? [30, innerHeight * 0.58] : [110, 90]
     });
   }
 
   function renderRoute(state) {
-    const to = S.routeTo, ty = TYPES[to.type];
+    const to = S.routeTo;
     const box = $("#viewRoute");
     const fromText = S.routeFrom ? t(S.routeFromLabel || "onMap") : t("chooseStart");
     let body = "";
@@ -578,7 +618,7 @@
           </div>
         </div>
         ${r.hazards.length ? `<div class="hazards"><b>${icon("problem", 18)}${t("hazardsTitle")}</b>${r.hazards.map(h => `<button class="hz" data-id="${esc(h.id)}">${esc(h.name)}</button>`).join("")}</div>` : ""}
-        ${r.helpers.length ? `<h3 class="sub">${t("alongTitle")}</h3><div class="helpers">${r.helpers.slice(0, 8).map(h => `<button class="helper" data-id="${esc(h.id)}" style="--c:${TYPES[h.type].color}"><span class="chip-ic">${icon(h.type, 14)}</span>${esc(h.name)}</button>`).join("")}</div>` : ""}
+        ${r.helpers.length ? `<h3 class="sub">${t("alongTitle")}</h3><div class="helpers">${r.helpers.slice(0, 8).map(h => `<button class="helper" data-id="${esc(h.id)}">${sign(h.type, 32, stateOf(h))}<span>${esc(h.name)}</span></button>`).join("")}</div>` : ""}
         ${r.steps.length ? `<h3 class="sub">${t("stepsTitle")}</h3><ol class="steps">${r.steps.map(st => `<li><span>${esc(st.text)}</span>${st.dist ? `<small>${fmtDist(st.dist)}</small>` : ""}</li>`).join("")}</ol>` : ""}
         <h3 class="sub">${t("openIn")}</h3>
         <div class="route-links">${Object.entries(links).map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join("")}</div>
@@ -591,7 +631,7 @@
       </div>
       <div class="route-ends">
         <div class="end"><span class="end-dot from"></span><div><small>${t("routeFrom")}</small><b>${esc(fromText)}</b></div></div>
-        <div class="end"><span class="end-dot" style="background:${ty.color}"></span><div><small>${t("routeTo")}</small><b>${esc(to.name)}</b></div></div>
+        <div class="end"><span class="end-sign">${sign(to.type, 30, stateOf(to))}</span><div><small>${t("routeTo")}</small><b>${esc(to.name)}</b></div></div>
       </div>
       <div class="origin-btns">
         <button class="btn ghost" id="oMe">${icon("locate", 18)}${t("myLocation")}</button>
@@ -603,7 +643,7 @@
     box.querySelector("#oMe").onclick = () => locate(false, ll => setOrigin(ll, "myLocation"));
     box.querySelector("#oCenter").onclick = () => {
       const sz = map.getSize();
-      setOrigin(map.containerPointToLatLng([sz.x / 2 + (isMobile() ? 0 : 190), sz.y / 2]), "mapCenter");
+      setOrigin(map.containerPointToLatLng([sz.x / 2, sz.y / 2]), "mapCenter");
     };
     box.querySelector("#oPick").onclick = () => { if (isMobile()) setSheet("peek"); startPicking("origin"); };
     box.querySelectorAll("[data-id]").forEach(b => (b.onclick = () => { const p = byId(b.dataset.id); p && map.flyTo([p.lat, p.lng], 18, { duration: .6 }); }));
@@ -641,7 +681,7 @@
       card.querySelector('[data-a="skip"]').onclick = end;
       card.querySelector('[data-a="next"]').onclick = next;
       // Карточка под элементом, а если не помещается — над ним
-      const cw = Math.min(340, innerWidth - 24);
+      const cw = Math.min(360, innerWidth - 24);
       card.style.width = cw + "px";
       card.style.left = Math.max(12, Math.min(innerWidth - cw - 12, r.left + r.width / 2 - cw / 2)) + "px";
       const below = r.bottom + 16;
@@ -667,14 +707,14 @@
 
   // Показать точку в центре видимой части карты (с учётом панели)
   function focusOn(ll, zoom) {
-    let dx = 0, dy = 0;
-    if (isMobile()) dy = sheetState() === "half" ? innerHeight * 0.56 / 2 : sheetState() === "peek" ? 74 : 0;
-    else dx = 190;
-    const c = map.unproject(map.project(ll, zoom).add([-dx, dy]), zoom);
+    let dy = 0;
+    if (isMobile()) dy = sheetState() === "half" ? innerHeight * 0.17 : sheetState() === "peek" ? 60 : 0;
+    const c = map.unproject(map.project(ll, zoom).add([0, dy]), zoom);
     map.flyTo(c, zoom, { duration: .6 });
   }
   (function sheetDrag() {
     const h = $("#sheetHandle");
+    h.addEventListener("click", e => { if (e.detail === 0) setSheet(sheetState() === "peek" ? "full" : "peek"); });   // клавиатура
     let y0 = null, moved = false;
     h.addEventListener("pointerdown", e => { y0 = e.clientY; moved = false; h.setPointerCapture(e.pointerId); });
     h.addEventListener("pointermove", e => { if (y0 !== null && Math.abs(e.clientY - y0) > 8) moved = true; });
@@ -697,7 +737,7 @@
     applyTiles();
     html.dataset.size = S.size;
     html.lang = S.lang;
-    document.querySelector('meta[name="theme-color"]').content = S.theme === "light" ? "#14306E" : "#000000";
+    document.querySelector('meta[name="theme-color"]').content = S.theme === "contrast" ? "#000000" : "#0B4FD8";
     [["#themeSeg", S.theme], ["#sizeSeg", S.size], ["#langSeg", S.lang], ["#welcomeLang", S.lang]].forEach(([sel, val]) =>
       document.querySelectorAll(sel + " button").forEach(b => b.setAttribute("aria-pressed", b.dataset.val === val)));
   }
@@ -709,6 +749,9 @@
     document.querySelectorAll("[data-i18n]").forEach(el => (el.textContent = t(el.dataset.i18n)));
     document.querySelectorAll("[data-i18n-placeholder]").forEach(el => (el.placeholder = t(el.dataset.i18nPlaceholder)));
     document.querySelectorAll("[data-i18n-aria]").forEach(el => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); el.title = t(el.dataset.i18nAria); });
+    $("#legend").innerHTML = [["good", "lgGood"], ["hard", "lgHard"], ["stop", "lgStop"]]
+      .map(([st, k]) => `<span>${sign(st === "stop" ? "problem" : "parking", 22, st)}${t(k)}</span>`).join("") + `<span><i class="stairs-mark" aria-hidden="true"></i>${t("lgStairs")}</span>`;
+    if (vector) applyTiles();   // подписи улиц на выбранном языке
     renderCloud();
     renderNearest();
     renderChips();
@@ -824,7 +867,7 @@
         li.innerHTML = `<button class="geo-item">${icon("pin", 20)}<span><b>${esc(title)}</b><small>${esc(rest.join(", "))}</small></span></button>`;
         li.firstElementChild.onclick = () => {
           const bb = r.boundingbox.map(Number);
-          map.flyToBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 16, duration: .8, paddingTopLeft: isMobile() ? [0, 0] : [380, 0] });
+          map.flyToBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 16, duration: .8, paddingTopLeft: [0, 0] });
           $("#search").value = "";
           S.query = "";
           box.hidden = true;
@@ -898,8 +941,7 @@
     ["toilet", "elevator", "ramp", "parking"].forEach(k => {
       const b = document.createElement("button");
       b.className = "near-btn";
-      b.style.setProperty("--c", TYPES[k].color);
-      b.innerHTML = `<span class="n-ic">${icon(k, 18)}</span>${esc(tType(k))}`;
+      b.innerHTML = `${sign(k, 36)}<span>${esc(tType(k))}</span>`;
       b.onclick = () => findNearest(k);
       box.appendChild(b);
     });
@@ -972,6 +1014,7 @@
   };
 
   // ---------- Старт ----------
+  document.querySelectorAll("[data-sign]").forEach(el => (el.innerHTML = sign(el.dataset.sign, 40)));
   document.querySelectorAll("[data-icon]").forEach(el => (el.innerHTML = icon(el.dataset.icon, el.classList.contains("icon-btn") ? 22 : 20)));
   applyPrefs();
   applyLang();
@@ -984,6 +1027,9 @@
   if (!LS("welcomed")) {
     const w = $("#welcomeDialog");
     w.showModal();
+    // Единственная вступительная анимация: лестница становится пандусом
+    slope($("#welcomeSlope"), 0);
+    setTimeout(() => slope($("#welcomeSlope"), 88, 1800), 350);
     $("#welcomeStart").onclick = () => { LS("welcomed", "1"); w.close(); };
     $("#welcomeTour").onclick = () => { LS("welcomed", "1"); w.close(); startTour(); };
     w.addEventListener("cancel", () => LS("welcomed", "1"));

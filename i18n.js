@@ -48,6 +48,12 @@ window.I18N = {
     uploadLocal: "Перенести метки из браузера в облако",
     uploaded: "Перенесено мест: ",
     live: "Обновляется автоматически",
+    filters: "Фильтры по типу места",
+    sort: "Порядок списка",
+    lgGood: "удобно",
+    lgHard: "трудно",
+    lgStop: "барьер",
+    lgStairs: "лестница",
     stillTrue: "Информация актуальна?",
     yesTrue: "Да, всё так",
     noLonger: "Уже не так",
@@ -201,6 +207,12 @@ window.I18N = {
     uploadLocal: "Brauzerdagi belgilarni bulutga ko‘chirish",
     uploaded: "Ko‘chirilgan joylar: ",
     live: "Avtomatik yangilanadi",
+    filters: "Joy turi bo‘yicha filtrlar",
+    sort: "Ro‘yxat tartibi",
+    lgGood: "qulay",
+    lgHard: "qiyin",
+    lgStop: "to‘siq",
+    lgStairs: "zinapoya",
     stillTrue: "Ma’lumot dolzarbmi?",
     yesTrue: "Ha, shunday",
     noLonger: "Endi unday emas",
@@ -354,6 +366,12 @@ window.I18N = {
     uploadLocal: "Move places from this browser to the cloud",
     uploaded: "Places moved: ",
     live: "Updates automatically",
+    filters: "Filter by place type",
+    sort: "List order",
+    lgGood: "easy",
+    lgHard: "hard",
+    lgStop: "barrier",
+    lgStairs: "stairs",
     stillTrue: "Is this still accurate?",
     yesTrue: "Yes, still true",
     noLonger: "Not anymore",
@@ -455,14 +473,8 @@ window.I18N = {
   }
 };
 
-// Типы мест: цвет и SVG-иконка
-window.PLACE_TYPES = {
-  ramp:     { color: "#10B981", svg: '<circle cx="11" cy="4" r="2"/><path d="M11 7v6h5l2.5 5.5"/><path d="M8 10.5a6 6 0 1 0 8.4 7.6"/>' },
-  elevator: { color: "#3B82F6", svg: '<rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M9 10.5l3-3 3 3M9 13.5l3 3 3-3"/>' },
-  toilet:   { color: "#8B5CF6", svg: '<circle cx="8" cy="4.5" r="1.8"/><circle cx="16" cy="4.5" r="1.8"/><path d="M8 8v12M5.5 8.5h5v6h-5zM16 8l-3 8h6zM15 16v4M17 16v4"/>' },
-  parking:  { color: "#F59E0B", svg: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M10 17V7.5h3.2a2.8 2.8 0 0 1 0 5.6H10"/>' },
-  problem:  { color: "#EF4444", svg: '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.2v.3"/>' }
-};
+// Типы мест. Знаки для них рисует signs.js
+window.PLACE_TYPES = { ramp: {}, elevator: {}, toilet: {}, parking: {}, problem: {} };
 
 // Иконки интерфейса
 window.UI_ICONS = {
@@ -477,6 +489,7 @@ window.UI_ICONS = {
   route: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/>',
   share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  problem: '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4M12 17v.1"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   x: '<path d="M7 7l10 10M17 7L7 17"/>',
   cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z"/>',
@@ -485,6 +498,6 @@ window.UI_ICONS = {
 };
 
 window.icon = function (name, size = 20) {
-  const body = (window.UI_ICONS[name] || (window.PLACE_TYPES[name] || {}).svg || "");
-  return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const body = (window.UI_ICONS[name] || "");
+  return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${body}</svg>`;
 };
